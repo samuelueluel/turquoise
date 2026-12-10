@@ -296,6 +296,7 @@ run_builder nathan '
     -DBUILD_SHARED_LIBS=OFF \
     -DCMAKE_BUILD_TYPE=Release \
     -DGGML_NATIVE=ON \
+    -DLLAMA_USE_PREBUILT_UI=OFF \
     -DVulkan_INCLUDE_DIR=/usr/include \
     -DVulkan_GLSLC_EXECUTABLE="$GLSLC"
   cmake --build build --config Release -j'"$JOBS"' --target llama-server llama-cli llama-bench
