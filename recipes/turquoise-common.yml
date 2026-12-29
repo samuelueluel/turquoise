@@ -448,22 +448,6 @@ modules:
         repo:
           title: Flathub
           url: https://dl.flathub.org/repo/flathub.flatpakrepo
-        remove:
-          - org.mozilla.firefox
-          - org.mozilla.Thunderbird
-          - org.kde.gwenview
-          - org.kde.haruna
-          - org.kde.kcalc
-          - org.kde.kclock
-          - org.kde.kontact
-          - org.kde.kweather
-          - org.kde.skanpage
-          - io.github.flattool.Warehouse
-          - org.fedoraproject.MediaWriter
-          - org.deskflow.deskflow
-          - com.rafaelmardojai.Blanket
-          - com.mattjakeman.ExtensionManager
-          - io.github.DenysMb.Kontainer
 
   # ── Install build-time toolchain ─────────────────────────────────────────
   # All build scripts assume these are pre-installed; cleaned up afterwards.
