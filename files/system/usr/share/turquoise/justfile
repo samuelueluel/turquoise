@@ -605,8 +605,8 @@ halogen-sidecar:
     }
     exec "$SIDECAR_SCRIPT"
 
-# Check and compile bleeding-edge GPU LLM engines (Nathan, Gaetan,
-# plus halo-box Vulkan and ROCm/HIP variants), then refresh standalone Halogen.
+# Rebuild Lemonade's llama.cpp engine (halo-box Vulkan) when upstream changed,
+# then refresh standalone Halogen.
 llm-engines force="false":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -632,21 +632,20 @@ llm-engines force="false":
     if curl -fsS --max-time 3 http://127.0.0.1:13305/api/v1/health 2>/dev/null | \
         python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if (d.get("model_loaded") or d.get("all_models_loaded")) else 1)' 2>/dev/null; then
         echo -e "\033[33m  Lemonade has a model loaded; sending unload request...\033[0m"
-        curl -fsS -X POST http://127.0.0.1:13305/api/v1/unload 2>/dev/null || true
+        curl -fsS -X POST http://127.0.0.1:13305/api/v1/unload -H 'Content-Type: application/json' -d '{}' 2>/dev/null || true
         sleep 2
     fi
 
-    echo -e "\033[36mChecking bleeding-edge GPU LLM engines from upstream GitHub repos (FORCE=$IS_FORCE)...\033[0m"
+    echo -e "\033[36mChecking halo-box Vulkan engine for upstream changes (FORCE=$IS_FORCE)...\033[0m"
     VOLUME=lemonade26-llama \
     JOBS="${LLM_BUILD_JOBS:-64}" \
     FORCE="$IS_FORCE" \
-    ONLY=all \
     "$ENGINE_SCRIPT"
 
     WRAPPER_SRC="{{HOME}}/turquoise/files/system/usr/share/turquoise/llama-dispatch-wrapper.sh"
     [[ -f "$WRAPPER_SRC" ]] || WRAPPER_SRC="{{SHARE}}/llama-dispatch-wrapper.sh"
     if [[ -f "$WRAPPER_SRC" ]]; then
-        echo -e "\033[36mSynchronizing and validating the four-engine dispatch wrapper...\033[0m"
+        echo -e "\033[36mSynchronizing and validating the engine launch wrapper...\033[0m"
         if [[ "$(podman inspect lemonade 2>/dev/null | jq -r '.[0].State.Status // empty')" != "running" ]]; then
             podman start lemonade
             for _ in {1..10}; do
@@ -655,58 +654,45 @@ llm-engines force="false":
             done
         fi
         podman cp "$WRAPPER_SRC" lemonade:/opt/lemonade/llama/llama-server
-        podman cp "$WRAPPER_SRC" lemonade:/opt/lemonade/llama/vulkan/bin/llama-server
-        podman cp "$WRAPPER_SRC" lemonade:/root/.cache/lemonade/bin/llamacpp/vulkan/llama-server
-        podman exec lemonade chmod +x \
-            /opt/lemonade/llama/llama-server \
-            /opt/lemonade/llama/vulkan/bin/llama-server \
-            /root/.cache/lemonade/bin/llamacpp/vulkan/llama-server
+        podman exec lemonade chmod +x /opt/lemonade/llama/llama-server
+        # With the default "builtin", Lemonade installs stock llama.cpp on the
+        # next model load instead of running this engine.
+        podman exec lemonade lemonade config set llamacpp.vulkan_bin=/opt/lemonade/llama/llama-server
         podman exec lemonade bash -euc '
-            for f in /opt/lemonade/llama/llama-server /opt/lemonade/llama/vulkan/bin/llama-server /root/.cache/lemonade/bin/llamacpp/vulkan/llama-server; do
-                test -x "$f"
-                grep -q -- force-rocm "$f"
-                grep -q -- force-halo-vulkan "$f"
-                grep -q -- force-halo-rocm "$f"
-            done
-            test -x /opt/lemonade/llama/halo-vulkan/bin/llama-server-real
-            test -x /opt/lemonade/llama/halo-rocm/llama-server
-            halo_commit=$(sed -n "s/^commit=//p" /opt/lemonade/llama/halo-vulkan/BUILD-INFO | head -1)
-            test -n "$halo_commit"
-            halo_short=${halo_commit:0:7}
-            check_halo_wrapper() {
-                local wrapper="$1" version help
-                version=$("$wrapper" --force-vulkan --force-halo-vulkan --version 2>&1)
-                grep -q "commit $halo_short" <<<"$version"
-                version=$("$wrapper" --force-halo-vulkan --force-vulkan --version 2>&1)
-                grep -q "commit $halo_short" <<<"$version"
-                help=$("$wrapper" --force-vulkan --force-halo-vulkan --help 2>&1)
-                grep -q -- "--ngram-on-disk" <<<"$help"
-            }
-            for wrapper in /opt/lemonade/llama/llama-server /opt/lemonade/llama/vulkan/bin/llama-server /root/.cache/lemonade/bin/llamacpp/vulkan/llama-server; do
-                check_halo_wrapper "$wrapper"
-            done
+            wrapper=/opt/lemonade/llama/llama-server
+            commit=$(sed -n "s/^commit=//p" /opt/lemonade/llama/halo-vulkan/BUILD-INFO | head -1)
+            test -n "$commit"
+            version=$("$wrapper" --version 2>&1)
+            grep -q "commit ${commit:0:7}" <<<"$version"
+            help=$("$wrapper" --help 2>&1)
+            grep -q -- "--lazy-mode" <<<"$help"
         '
     fi
 
+    CONTAINERFILE="{{HOME}}/turquoise/files/system/usr/share/turquoise/lemonade-ubuntu26/Containerfile"
+    [[ -f "$CONTAINERFILE" ]] || CONTAINERFILE="{{SHARE}}/lemonade-ubuntu26/Containerfile"
+    export LEMONADE_VERSION=$(sed -n 's/^ARG LEMONADE_VERSION=//p' "$CONTAINERFILE")
     podman restart lemonade
+    LEMONADE_OK="false"
     for _ in {1..30}; do
         if curl -fsS --max-time 5 http://127.0.0.1:13305/api/v1/health 2>/dev/null | \
-            python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("status")=="ok" and d.get("version")=="10.8.0" and d.get("model_loaded") is None else 1)' 2>/dev/null; then
+            python3 -c 'import json,os,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("status")=="ok" and d.get("version")==os.environ["LEMONADE_VERSION"] and d.get("model_loaded") is None else 1)' 2>/dev/null; then
             echo -e "\033[32mLemonade restart and health check passed.\033[0m"
+            LEMONADE_OK="true"
             break
         fi
         sleep 2
     done
+    [[ "$LEMONADE_OK" == "true" ]] || echo -e "\033[31mLemonade did not report healthy at version $LEMONADE_VERSION; check: podman logs lemonade\033[0m"
 
     echo -e "\n\033[34m=== Updating standalone Halogen Flash Server ===\033[0m"
     just --justfile "{{justfile()}}" halogen-flash-server "$IS_FORCE"
     just --justfile "{{justfile()}}" halogen-sidecar
 
-    echo -e "\n\033[34m=== Updating strix-llama Toolbox & Server ===\033[0m"
-    just --justfile "{{justfile()}}" strix-llama "$IS_FORCE"
-
-# Refresh strix-llama toolbox image and container (ROCm 10 + retained-PM4 from PR #133).
-strix-llama force="false":
+# Rebuild the ROCm llama.cpp image used by document OCR (doc_read.py) and the
+# Zotero figure VLM (zotero-vlm-rocm.sh). Manual only: both tools were validated
+# on the current build, and upstream is experimental.
+ocr-engine force="false":
     #!/usr/bin/env bash
     set -euo pipefail
     IS_FORCE="false"
@@ -717,7 +703,7 @@ strix-llama force="false":
     UPDATE_SCRIPT="{{HOME}}/turquoise/files/system/usr/share/turquoise/strix-llama-update.sh"
     [[ -x "$UPDATE_SCRIPT" ]] || UPDATE_SCRIPT="{{SHARE}}/strix-llama-update.sh"
     [[ -x "$UPDATE_SCRIPT" ]] || {
-        echo -e "\033[31mstrix-llama updater not found: $UPDATE_SCRIPT\033[0m"
+        echo -e "\033[31mOCR engine updater not found: $UPDATE_SCRIPT\033[0m"
         exit 1
     }
     FORCE="$IS_FORCE" "$UPDATE_SCRIPT"
