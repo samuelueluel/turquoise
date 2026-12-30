@@ -566,13 +566,6 @@ modules:
     scripts:
       - install-anythingllm.sh
 
-  # ── Install Lemonade Server (AMD NPU/GPU LLM inference, fc44 RPM) ─────────
-  # Provides the `lemonade-server` CLI for the XDNA2 NPU path (autocomplete +
-  # RAG embeddings). Auto-tracks the latest GitHub release on each rebuild.
-  - type: script
-    scripts:
-      - install-lemonade.sh
-
   # ── Patch noctalia-shell QML ─────────────────────────────────────────────
   # Customizes Taskbar.qml: full-square focused indicator + wider icon spacing.
   # Script fails the build if upstream changes invalidate the patch anchors.

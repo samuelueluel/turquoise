@@ -1,1 +1,7 @@
 /.bluebuild-scripts_*
+
+# Local tool state (Goose) and Python caches
+/config/
+/data/
+/state/
+__pycache__/
