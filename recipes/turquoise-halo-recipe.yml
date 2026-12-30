@@ -47,19 +47,6 @@ modules:
       # - build-mt7925-kmod.sh
       - install-ryzenadj.sh
 
-  # ── sched-ext userspace schedulers (doc 7) ────────────────────────────────
-  # scx_lavd / scx_rusty for smooth desktop under heavy Stata/LLM load on the
-  # 16-core dual-CCD CPU. Driven by scx.service (enabled below); scheduler and
-  # flags are set in files/halo/etc/default/scx.
-  - type: dnf
-    repos:
-      copr:
-        - sirlucjan/scx-scheds-cargo
-    install:
-      install-weak-deps: false
-      packages:
-        - scx-scheds
-
   # ── Firmware (doc 3.D / 5.D) ──────────────────────────────────────────────
   # linux-firmware: ensure current (must NOT be the ROCm-breaking 20251125 build).
   # amd-debug-tools (the `amd-s2idle` suspend test, doc 2.C.2) is NOT packaged for
@@ -95,11 +82,9 @@ modules:
 
   # ── Enable halo services ──────────────────────────────────────────────────
   # ac-wakeup-disable: stops the AC adapter triggering immediate resume (doc 3.E).
-  # scx: starts the sched-ext scheduler from /etc/default/scx at boot.
   # tuned: dynamically applies kernel tuning profiles.
   - type: systemd
     system:
       enabled:
         - ac-wakeup-disable.service
-        - scx.service
         - tuned.service

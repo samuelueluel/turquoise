@@ -273,10 +273,9 @@ flatpaks:
         org.fedoraproject.MediaWriter \
         com.github.PintaProject.Pinta \
         io.podman_desktop.PodmanDesktop \
-        org.freedesktop.Platform.ffmpeg-full//24.08 \
         com.valvesoftware.Steam \
         net.davidotek.pupgui2 \
-        org.freedesktop.Platform.VulkanLayer.gamescope//24.08
+        org.freedesktop.Platform.VulkanLayer.gamescope//26.08
     flatpak override --user --filesystem=xdg-config/gtk-3.0:ro io.github.quodlibet.QuodLibet || true
     flatpak override --user --env=QT_QPA_PLATFORMTHEME=qt6ct --filesystem=xdg-config/qt6ct:ro --filesystem=xdg-data/color-schemes:ro org.kde.okular || true
 
@@ -972,7 +971,7 @@ halo:
     echo -e "\033[36m  ▶ Now: REBOOT\033[0m to activate the compression workaround + any karg changes."
     echo -e "\n\033[32mhalo setup complete (automated steps).\033[0m Manual BIOS steps above are still up to you."
 
-# Verify turquoise-halo baked features: kargs, webcam, sched-ext, NPU, suspend (read-only)
+# Verify turquoise-halo baked features: kargs, webcam, NPU, suspend (read-only)
 halo-verify:
     #!/usr/bin/env bash
     set -uo pipefail
@@ -1009,11 +1008,6 @@ halo-verify:
         v4l2-ctl --list-devices 2>/dev/null | grep -qi isp && pass "ISP4 video device present" \
             || warn "no ISP4 device in v4l2-ctl --list-devices"
     fi
-
-    echo -e "\033[34msched-ext schedulers\033[0m"
-    systemctl is-enabled scx.service &>/dev/null && pass "scx.service enabled" || fail "scx.service not enabled"
-    SCX="$(cat /sys/kernel/sched_ext/root/ops 2>/dev/null || true)"
-    [[ -n "$SCX" ]] && pass "active scheduler: $SCX" || warn "no sched-ext scheduler active (check: systemctl status scx.service)"
 
     echo -e "\033[34mAC-wakeup suspend fix\033[0m"
     systemctl is-enabled ac-wakeup-disable.service &>/dev/null && pass "ac-wakeup-disable.service enabled" || fail "ac-wakeup-disable.service not enabled"
