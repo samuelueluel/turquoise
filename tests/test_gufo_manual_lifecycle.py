@@ -49,7 +49,7 @@ class ManualLifecycleTests(unittest.TestCase):
         return [json.loads(line) for line in self.log.read_text().splitlines()] if self.log.exists() else []
 
     def test_start_is_manual_only_loopback_and_read_only(self):
-        for variant, drafter in (("qwen4", "dflash2"), ("nemo", "mtp")):
+        for variant, drafter in (("qwen4", "dflash2"), ("qwen4-q8", "dflash2"), ("nemo", "mtp")):
             with self.subTest(variant=variant):
                 (run,) = [c for c in self.calls("start", variant) if c[0] == "run"]
                 self.assertIn("--restart=no", run)
