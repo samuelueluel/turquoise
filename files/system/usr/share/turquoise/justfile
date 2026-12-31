@@ -529,83 +529,24 @@ pi-safe full="false":
     podman rm "$UPGRADE_CTR" >/dev/null
     echo -e "\033[32mlocalhost/pi-safe:latest update complete.\033[0m"
 
-# Choose the standalone Halogen vision mode with gum, then apply it via the
-# halogen-update.sh script. Available before the next image build as:
-#   ~/turquoise/files/system/usr/share/turquoise/halogen-menu.sh
-halogen-menu:
+# Pull the latest Gufo server image. Never starts or stops the server and never
+# touches model weights; the `gufo` command uses the new image at its next start.
+# Roll back with GUFO_IMAGE=ghcr.io/gufo-org/toolboxes/gufo-runtime:<version>.
+gufo-server:
     #!/usr/bin/env bash
     set -euo pipefail
-    MENU_SCRIPT="{{HOME}}/turquoise/files/system/usr/share/turquoise/halogen-menu.sh"
-    [[ -x "$MENU_SCRIPT" ]] || MENU_SCRIPT="{{SHARE}}/halogen-menu.sh"
-    [[ -x "$MENU_SCRIPT" ]] || {
-        echo -e "\033[31mHalogen menu not found: $MENU_SCRIPT\033[0m"
-        exit 1
-    }
-    exec "$MENU_SCRIPT"
-
-# Refresh standalone Peonist Halogen release container, including BYO GGUF.
-halogen-flash-server force="false":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    IS_FORCE="false"
-    case "{{force}}" in
-        true|1|force|force=true|--force) IS_FORCE="true" ;;
-    esac
-
-    UPDATE_SCRIPT="{{HOME}}/turquoise/files/system/usr/share/turquoise/halogen-update.sh"
-    [[ -x "$UPDATE_SCRIPT" ]] || UPDATE_SCRIPT="{{SHARE}}/halogen-update.sh"
-    [[ -x "$UPDATE_SCRIPT" ]] || {
-        echo -e "\033[31mHalogen updater not found: $UPDATE_SCRIPT\033[0m"
-        exit 1
-    }
-
-    # Podman rejects --shm-size together with --ipc=host. Older Halogen
-    # containers can carry both settings, so normalize only the updater's
-    # create command without changing the updater or other Podman calls.
-    podman() {
-        if [[ "${1:-}" != create ]]; then
-            command podman "$@"
-            return $?
-        fi
-
-        local -a args=("$@") normalized=()
-        local has_host_ipc="false" i
-        for ((i = 1; i < ${#args[@]}; i++)); do
-            case "${args[i]}" in
-                --ipc)
-                    if ((i + 1 < ${#args[@]})) && [[ "${args[i + 1]}" == host ]]; then
-                        has_host_ipc="true"
-                    fi
-                    ;;
-                --ipc=host) has_host_ipc="true" ;;
-            esac
-        done
-
-        if [[ "$has_host_ipc" == true ]]; then
-            for ((i = 0; i < ${#args[@]}; i++)); do
-                case "${args[i]}" in
-                    --shm-size)
-                        if ((i + 1 < ${#args[@]})); then
-                            i=$((i + 1))
-                        else
-                            normalized+=("${args[i]}")
-                        fi
-                        ;;
-                    --shm-size=*) ;;
-                    *) normalized+=("${args[i]}") ;;
-                esac
-            done
-            args=("${normalized[@]}")
-            echo -e "\033[33m  Removing incompatible Halogen --shm-size with --ipc host.\033[0m"
-        fi
-
-        command podman "${args[@]}"
-    }
-    export -f podman
-    FORCE="$IS_FORCE" "$UPDATE_SCRIPT"
+    IMAGE="ghcr.io/gufo-org/toolboxes/gufo-runtime:latest"
+    podman pull "$IMAGE"
+    NEW_ID=$(podman image inspect "$IMAGE" --format '{{"{{.Id}}"}}')
+    if [[ "$(podman inspect gufo --format '{{"{{.State.Status}}"}}' 2>/dev/null || true)" == running ]] &&
+        [[ "$(podman inspect gufo --format '{{"{{.Image}}"}}')" != "$NEW_ID" ]]; then
+        echo -e "\033[33mGufo is still running the previous image. To switch: gufo stop, then start it again.\033[0m"
+    else
+        echo -e "\033[32mGufo image is current.\033[0m"
+    fi
 
 # Rebuild Lemonade's llama.cpp engine (halo-box Vulkan) when upstream changed,
-# then refresh standalone Halogen.
+# then refresh the Gufo server image.
 llm-engines force="false":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -616,7 +557,7 @@ llm-engines force="false":
 
     if ! podman container exists lemonade; then
         echo -e "\033[33mLemonade container not found, skipping GPU engine update.\033[0m"
-        just --justfile "{{justfile()}}" halogen-flash-server "{{force}}"
+        just --justfile "{{justfile()}}" gufo-server
         exit 0
     fi
     ENGINE_SCRIPT="{{HOME}}/turquoise/files/system/usr/share/turquoise/llm-ubuntu26-build-engines.sh"
@@ -683,8 +624,8 @@ llm-engines force="false":
     done
     [[ "$LEMONADE_OK" == "true" ]] || echo -e "\033[31mLemonade did not report healthy at version $LEMONADE_VERSION; check: podman logs lemonade\033[0m"
 
-    echo -e "\n\033[34m=== Updating standalone Halogen Flash Server ===\033[0m"
-    just --justfile "{{justfile()}}" halogen-flash-server "$IS_FORCE"
+    echo -e "\n\033[34m=== Updating Gufo server image ===\033[0m"
+    just --justfile "{{justfile()}}" gufo-server
 
 # Rebuild the ROCm llama.cpp image used by document OCR (doc_read.py) and the
 # Zotero figure VLM (zotero-vlm-rocm.sh). Manual only: both tools were validated
