@@ -6,7 +6,7 @@ Personal Fedora Atomic image built with [BlueBuild](https://blue-build.org) on U
 
 - `recipes/*.yml` — BlueBuild recipe files: `turquoise-common.yml`, `turquoise-recipe.yml`, `turquoise-halo-recipe.yml`.
 - `files/` — overlay copied into the image: `files/system/` → `/` (e.g. `files/system/usr/share/turquoise/justfile` becomes `/usr/share/turquoise/justfile`, run on the host as `sjust <recipe>`); `files/halo/` → halo-variant additions; `files/scripts/` → helper scripts.
-- `cosign.pub` (signing key). Local `config/`, `data/`, and `state/` are ignored leftovers from Goose; the build does not use them.
+- `cosign.pub` (signing key).
 
 ## Working here
 

@@ -175,10 +175,10 @@ pipx:
     [[ -f "$PIPX_FILE" ]] || { echo "~/.Pipxfile not found, skipping."; exit 0; }
     echo "Syncing pipx packages from $PIPX_FILE..."
     # Env vars for building native (Rust/C) Python extensions on Fedora Atomic:
-    # brew gcc is versioned (gcc-15) with no plain 'cc' symlink; LIBRARY_PATH tells
+    # brew provides gcc but no plain "cc", which cargo looks for; LIBRARY_PATH tells
     # the linker where to find Fedora's glibc startup objects (/usr/lib64/).
     export LIBRARY_PATH="/usr/lib64${LIBRARY_PATH:+:$LIBRARY_PATH}"
-    export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=gcc-15
+    export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=gcc
     while IFS= read -r line || [[ -n "$line" ]]; do
         [[ "$line" =~ ^#.* ]] || [[ -z "$line" ]] && continue
         # Strip inline comments
@@ -265,12 +265,20 @@ flatpaks:
         io.github.quodlibet.QuodLibet \
         org.qgis.qgis//stable \
         org.nicotine_plus.Nicotine \
-        io.missioncenter.MissionCenter \
         io.github.dvlv.boxbuddyrs \
         com.github.tchx84.Flatseal \
         io.github.flattool.Warehouse \
         io.github.kolunmi.Bazaar \
+        com.ranfdev.DistroShelf \
         org.fedoraproject.MediaWriter \
+        org.gnome.Calculator \
+        org.gnome.clocks \
+        org.gnome.Snapshot \
+        org.gnome.TextEditor \
+        org.zotero.Zotero \
+        us.zoom.Zoom \
+        com.github.johnfactotum.Foliate \
+        io.github.maniacx.BudsLink \
         com.github.PintaProject.Pinta \
         io.podman_desktop.PodmanDesktop \
         com.valvesoftware.Steam \
@@ -288,9 +296,15 @@ system:
     add_group() {
         local grp="$1"
         getent group "$grp" &>/dev/null || { echo "  skipping $grp (group not found)"; return; }
-        groups "$ME" | grep -qw "$grp" && return
-        sudo usermod -aG "$grp" "$ME"
-        echo "  added to $grp"
+        id -nG "$ME" | grep -qw -- "$grp" && return
+        # On Fedora Atomic many system groups exist only in /usr/lib/group, and
+        # usermod can only edit groups listed in /etc/group. Copy the entry first.
+        grep -q "^$grp:" /etc/group || getent group "$grp" | sudo tee -a /etc/group >/dev/null
+        if sudo usermod -aG "$grp" "$ME"; then
+            echo "  added to $grp"
+        else
+            echo "  could not add to $grp (skipping)"
+        fi
     }
 
     echo "Configuring group memberships..."
