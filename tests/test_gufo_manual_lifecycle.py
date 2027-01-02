@@ -18,7 +18,8 @@ if args[0] == "inspect":
     if args[-1] != "gufo" or not state:
         sys.exit(1)
     fmt = args[args.index("--format") + 1]
-    print(state if ".State.Status" in fmt else "qwen4" if "variant" in fmt else "dflash2")
+    print(state if ".State.Status" in fmt else "qwen4" if "variant" in fmt
+          else os.environ.get("FAKE_CONTEXT", "400000") if "context" in fmt else "dflash2")
 elif args[:2] != ["image", "exists"] and args[0] not in ("run", "stop", "rm", "logs"):
     sys.exit("unexpected podman command: " + repr(args))
 '''
@@ -62,6 +63,20 @@ class ManualLifecycleTests(unittest.TestCase):
     def test_same_model_is_reused(self):
         calls = self.calls("ensure", "qwen4-35b-a3b", state="running")
         self.assertFalse(any(c[0] in ("run", "stop", "rm") for c in calls))
+
+    def test_server_with_another_context_is_replaced(self):
+        self.env["FAKE_CONTEXT"] = "262144"
+        verbs = [c[0] for c in self.calls("ensure", "qwen4", state="running")]
+        self.assertEqual([v for v in verbs if v in ("stop", "rm", "run")], ["stop", "rm", "run"])
+
+    def test_context_matches_pi(self):
+        pi = json.loads((Path.home() / ".pi/agent/models.json").read_text())
+        windows = {m["id"]: m["contextWindow"] for m in pi["providers"]["gufo"]["models"]}
+        for variant, model in (("nemo", "nemochonk-nano"), ("qwen4", "qwen4-35b-a3b"),
+                               ("qwen4-q8", "qwen4-35b-a3b-q8")):
+            with self.subTest(variant=variant):
+                (run,) = [c for c in self.calls("start", variant) if c[0] == "run"]
+                self.assertEqual(int(run[run.index("--context") + 1]), windows[model])
 
     def test_other_model_replaces_running_one(self):
         verbs = [c[0] for c in self.calls("start", "nemo", state="running") if c[0] != "inspect"]
