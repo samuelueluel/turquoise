@@ -189,6 +189,10 @@ modules:
         - greetd # minimal display manager daemon (replaces GDM/SDDM)
         - gtkgreet # GTK login greeter for greetd
         - cage # minimal single-app Wayland compositor; runs gtkgreet in isolation
+        # xdg-desktop-portal-gnome pulls in oo7-daemon (Secret Service) but not its PAM module.
+        # /usr/lib/pam.d/greetd already calls pam_oo7.so; without it the login keyring stays
+        # locked and Chromium/Electron apps (e.g. Obsidian) hang on network requests.
+        - pam_oo7 # unlocks the oo7 login keyring with the login password
 
   # ── Terminals + shell ─────────────────────────────────────────────────────
   # Note: most CLI stuff in Brewfile
